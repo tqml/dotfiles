@@ -331,17 +331,10 @@ if [ -z "$NODE_AUTH_TOKEN" ] && [ -f "$HOME/.npmrc" ]; then
     [ -n "$NODE_AUTH_TOKEN" ] && export NODE_AUTH_TOKEN || unset NODE_AUTH_TOKEN
 fi
 
-# --------------------------------------------------------
-# -- Host-specific overrides
-# --------------------------------------------------------
-# Anything that's true for this machine only (one-off app paths, local
-# secrets, per-host aliases) belongs in .zshrc.local, not here. See
-# zshrc.local.example for the pattern. Loaded last so it can override
-# anything set above.
-[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"
-
-# Added by Antigravity IDE
-export PATH="/Users/benjaminkulnik/.antigravity-ide/antigravity-ide/bin:$PATH"
+# Host-specific config (one-off app paths, local secrets, per-host aliases,
+# installer additions) goes in ~/.zshrc itself, below the dotfiles stub that
+# sources this file (see makesymlinks.sh). It runs after this file, so it can
+# override anything set here.
 
 # >>> grok installer >>>
 export PATH="$HOME/.grok/bin:$PATH"
@@ -358,19 +351,3 @@ export PATH="/Users/benjaminkulnik/.hubspot/bin:$PATH"
 
 # Envoke shell integration
 [ -r "$HOME/.config/envoke/envoke.sh" ] && source "$HOME/.config/envoke/envoke.sh"
-# pnpm
-export PNPM_HOME='/Users/benjaminkulnik/Library/pnpm'
-case ":$PATH:" in
-  ":$PNPM_HOME/bin:"*) ;;
-  *) export PATH="$PNPM_HOME/bin:$PATH" ;;
-esac
-# pnpm end
-
-# Added by LM Studio CLI (lms)
-export PATH="$PATH:/Users/benjaminkulnik/.lmstudio/bin"
-# End of LM Studio CLI section
-
-
-
-# Added by Antigravity CLI installer
-export PATH="/Users/benjaminkulnik/.local/bin:$PATH"

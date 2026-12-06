@@ -3,11 +3,12 @@
 ############################
 # makesymlinks.sh
 #
-# Symlinks dotfiles from this repo into $HOME (and ~/.config), makes sure
+# Installs shell startup stubs (~/.zshrc etc. that source this repo's
+# copies), symlinks the other dotfiles into $HOME (and ~/.config), makes sure
 # zsh is installed, and installs the CLI tools the dotfiles depend on via
 # Homebrew (assumes Homebrew/Linuxbrew is already set up).
 #
-# Safe to re-run: existing correct symlinks are left untouched, and already
+# Safe to re-run: existing stubs and correct symlinks are left untouched, and already
 # installed packages/shells are skipped.
 ############################
 
@@ -22,18 +23,27 @@ olddir="$HOME/dotfiles_old"                          # old dotfiles backup direc
 #!!!!! IMPORTANT !!!!!
 #----------------------
 # Specify your files here
+# Shell startup files are NOT symlinked: installers (pnpm, conda, LM Studio,
+# ...) like to rewrite or append to ~/.zshrc & co, which silently replaces
+# the symlink with a regular file and detaches it from the repo. Instead each
+# ~/.<file> is a small real file that sources the repo copy, so installer
+# additions just land below the stub and stay machine-local.
 # "source relative to $dir : destination relative to $HOME"
-dotfiles=(
+shell_files=(
     "bash_profile:.bash_profile"
     "bashrc:.bashrc"
-    "gitconfig:.gitconfig"
-    "gitignore:.gitignore"
     "profile:.profile"
-    "tmux.conf:.tmux.conf"
-    "tofurc:.tofurc"
     "zprofile:.zprofile"
     "zshrc:.zshrc"
-    "zshrc.local:.zshrc.local"
+)
+
+# Everything else is symlinked.
+# "source relative to $dir : destination relative to $HOME"
+dotfiles=(
+    "gitconfig:.gitconfig"
+    "gitignore:.gitignore"
+    "tmux.conf:.tmux.conf"
+    "tofurc:.tofurc"
     "iterm-config:.iterm-config"
     "config/ghostty/config:.config/ghostty/config"
     "config/starship.toml:.config/starship.toml"
@@ -79,12 +89,38 @@ link_file() {
     echo "Linked $dst -> $src"
 }
 
-# Bootstrap a per-host zshrc.local from the template on first run. It's
-# gitignored, so this only happens once per clone/machine and never gets
-# clobbered afterwards.
-if [ ! -e "$dir/zshrc.local" ] && [ -f "$dir/zshrc.local.example" ]; then
-    cp "$dir/zshrc.local.example" "$dir/zshrc.local"
-fi
+stub_begin="# >>> dotfiles >>>"
+stub_end="# <<< dotfiles <<<"
+
+# Make $dst a real file whose first lines source $src. Idempotent: a no-op if
+# the stub is already present, so anything below it (installer additions,
+# machine-specific tweaks) is preserved. A symlink into this repo is simply
+# replaced; any other existing file is backed up first, since it may be a
+# stale copy of the repo file and sourcing both would double-load.
+stub_file() {
+    local src="$1" dst="$2"
+
+    if [ -f "$dst" ] && [ ! -L "$dst" ] && grep -qxF "$stub_begin" "$dst"; then
+        return
+    fi
+
+    if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
+        rm "$dst"
+    elif [ -e "$dst" ] || [ -L "$dst" ]; then
+        mkdir -p "$olddir"
+        echo "Backing up existing $dst to $olddir (move any machine-specific lines from it below the stub)"
+        mv "$dst" "$olddir/"
+    fi
+
+    {
+        echo "$stub_begin"
+        echo "# Loads the shared config from the dotfiles repo; written by makesymlinks.sh."
+        echo "# Machine-specific additions (installer PATH lines etc.) go below this block."
+        echo "[ -f \"$src\" ] && . \"$src\""
+        echo "$stub_end"
+    } > "$dst"
+    echo "Wrote $dst (sources $src)"
+}
 
 # tofurc's plugin_cache_dir points here; OpenTofu errors out if it's missing.
 mkdir -p "$HOME/.tofu.d/plugin-cache"
@@ -120,6 +156,13 @@ configure_git_platform() {
 }
 
 configure_git_platform
+
+echo "Installing shell startup stubs into $HOME ..."
+for entry in "${shell_files[@]}"; do
+    src="${entry%%:*}"
+    rel_dst="${entry##*:}"
+    stub_file "$dir/$src" "$HOME/$rel_dst"
+done
 
 echo "Linking dotfiles into $HOME ..."
 for entry in "${dotfiles[@]}"; do

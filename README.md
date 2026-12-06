@@ -9,11 +9,12 @@ A backup of my dotfiles. Based on [michaeljsmalley/dotfiles](https://github.com/
 Homebrew (or Linuxbrew on Linux) must already be installed. Clone the repository to `~/dotfiles` then run the `makesymlinks.sh` script. This will then:
 
 1. Backup any existing files in `~` with the same name to `~/dotfiles_old`
-2. Symlink the specified files from `~/dotfiles` to `~` (and `~/.config`)
-3. Install `zsh` (via `apt`/`yum` on Linux, or point you at `brew install zsh` on macOS) and set it up with `oh-my-zsh`
-4. Install any of the CLI tools below that are missing, via Homebrew
+2. Write small stubs for the shell startup files (`~/.zshrc`, `~/.zprofile`, `~/.bashrc`, `~/.bash_profile`, `~/.profile`) that source the copies in `~/dotfiles`. They are real files rather than symlinks, so installers that rewrite or append to them no longer break the link: their additions land below the stub and stay machine-local.
+3. Symlink the remaining files from `~/dotfiles` to `~` (and `~/.config`)
+4. Install `zsh` (via `apt`/`yum` on Linux, or point you at `brew install zsh` on macOS) and set it up with `oh-my-zsh`
+5. Install any of the CLI tools below that are missing, via Homebrew
 
-The script is safe to re-run: existing correct symlinks, an already-installed shell, and already-installed packages are all left untouched.
+The script is safe to re-run: existing stubs (and anything below them), correct symlinks, an already-installed shell, and already-installed packages are all left untouched.
 
 ## List of installed services
 
