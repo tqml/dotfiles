@@ -21,8 +21,8 @@ EDITOR_CHOICES=(
     "emacs"
 )
 
-_EDITOR="$(command -v "$EDITOR_CHOICES" | head -1)"
-export EDITOR="$_EDITOR"
+#_EDITOR="$(command -v "$EDITOR_CHOICES" | head -1)"
+#export EDITOR="$_EDITOR"
 
 
 # ------------------

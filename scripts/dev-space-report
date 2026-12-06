@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# Read-only report of disk space used by developer tooling (package manager
+# caches, node_modules, Docker, IDE caches, Homebrew, etc). Doesn't delete
+# anything - use it to decide what's worth cleaning up.
+#
+# Usage: dev-space-report [--root DIR] [--top N] [--quick]
+#   --root DIR   root to scan for node_modules (default: $HOME/Developer)
+#   --top N      how many biggest node_modules dirs to list (default: 15)
+#   --quick      skip the node_modules filesystem scan (fast, cache/tool info only)
+
+set -uo pipefail
+
+SCAN_ROOT="$HOME/Developer"
+TOP_N=15
+QUICK=0
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--root)
+		SCAN_ROOT="$2"
+		shift 2
+		;;
+	--top)
+		TOP_N="$2"
+		shift 2
+		;;
+	--quick)
+		QUICK=1
+		shift
+		;;
+	*)
+		echo "Unknown argument: $1" >&2
+		exit 1
+		;;
+	esac
+done
+
+# label|kb pairs, printed as a sorted summary at the end
+SUMMARY=()
+
+hr() { printf '%s\n' "----------------------------------------------------------------"; }
+section() {
+	echo
+	hr
+	echo "  $1"
+	hr
+}
+
+human_kb() {
+	local kb=$1
+	if [[ $kb -ge 1048576 ]]; then
+		awk -v k="$kb" 'BEGIN{printf "%.1fG", k/1048576}'
+	elif [[ $kb -ge 1024 ]]; then
+		awk -v k="$kb" 'BEGIN{printf "%.1fM", k/1024}'
+	else
+		echo "${kb}K"
+	fi
+}
+
+# du -sk on a path, 0 if missing/inaccessible
+dir_kb() {
+	[[ -e "$1" ]] || {
+		echo 0
+		return
+	}
+	du -sk "$1" 2>/dev/null | awk '{sum+=$1} END{print sum+0}'
+}
+
+report_dir() {
+	local label="$1" path="$2"
+	local expanded="${path/#\~/$HOME}"
+	local kb
+	kb=$(dir_kb "$expanded")
+	if [[ $kb -gt 0 ]]; then
+		printf '  %-42s %10s   %s\n' "$label" "$(human_kb "$kb")" "$expanded"
+		SUMMARY+=("$kb|$label")
+	fi
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+echo "Dev Space Report - $(date '+%Y-%m-%d %H:%M')"
+echo "Host: $(hostname -s)   User: $(whoami)"
+
+section "Disk overview"
+df -H / | awk 'NR==1{print "  "$0} NR==2{print "  "$0}'
+if have diskutil; then
+	purgeable=$(diskutil info / 2>/dev/null | awk -F': *' '/Container Free Space/{print $2}')
+	[[ -n "${purgeable:-}" ]] && echo "  Purgeable/free in container: $purgeable"
+fi
+
+section "Homebrew"
+if have brew; then
+	outdated=$(brew outdated 2>/dev/null)
+	outdated_casks=$(brew outdated --cask 2>/dev/null)
+	n_formulae=$(echo "$outdated" | grep -c . || true)
+	n_casks=$(echo "$outdated_casks" | grep -c . || true)
+	echo "  Outdated formulae: $n_formulae"
+	[[ $n_formulae -gt 0 ]] && echo "$outdated" | sed 's/^/    - /'
+	echo "  Outdated casks:    $n_casks"
+	[[ $n_casks -gt 0 ]] && echo "$outdated_casks" | sed 's/^/    - /'
+	echo
+	echo "  brew cleanup --dry-run (old versions/downloads that could be freed):"
+	brew cleanup --dry-run 2>/dev/null | tail -5 | sed 's/^/    /'
+	report_dir "Homebrew cache" "$(brew --cache 2>/dev/null)"
+else
+	echo "  Homebrew not installed"
+fi
+
+section "JavaScript package managers"
+if have pnpm; then
+	store=$(pnpm store path 2>/dev/null)
+	report_dir "pnpm store" "$store"
+	echo "  (pnpm store is shared/content-addressed across all projects; 'pnpm store prune' removes unreferenced packages)"
+else
+	echo "  pnpm not installed"
+fi
+if have npm; then
+	report_dir "npm cache" "$(npm config get cache 2>/dev/null)"
+fi
+if have yarn; then
+	report_dir "yarn cache" "$(yarn cache dir 2>/dev/null)"
+fi
+if have bun; then
+	report_dir "bun install cache" "~/.bun/install/cache"
+fi
+
+section "Docker"
+if have docker; then
+	if docker info >/dev/null 2>&1; then
+		docker system df 2>/dev/null | sed 's/^/  /'
+		echo
+		stopped=$(docker ps -a -f status=exited -q 2>/dev/null | wc -l | tr -d ' ')
+		dangling=$(docker images -f dangling=true -q 2>/dev/null | wc -l | tr -d ' ')
+		echo "  Stopped containers: $stopped   Dangling images: $dangling"
+		df_kb=$(docker system df --format '{{.Size}}' 2>/dev/null | awk '{
+			match($0, /[A-Za-z]+$/);
+			unit = substr($0, RSTART, RLENGTH);
+			v = substr($0, 1, RSTART-1) + 0;
+			if (unit == "GB") v *= 1048576;
+			else if (unit == "MB") v *= 1024;
+			else if (unit == "TB") v *= 1073741824;
+			sum += v
+		} END{printf "%.0f", sum+0}')
+		[[ ${df_kb:-0} -gt 0 ]] && SUMMARY+=("${df_kb:-0}|Docker (images/containers/volumes/cache)")
+		report_dir "Docker Desktop VM disk image" "~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"
+	else
+		echo "  docker CLI found but daemon not reachable (Docker/OrbStack not running?)"
+	fi
+else
+	echo "  docker not installed"
+fi
+
+section "IDE / editor caches"
+report_dir "Xcode DerivedData" "~/Library/Developer/Xcode/DerivedData"
+report_dir "Xcode Archives" "~/Library/Developer/Xcode/Archives"
+report_dir "iOS Simulator devices" "~/Library/Developer/CoreSimulator/Devices"
+report_dir "VS Code CachedData" "~/Library/Application Support/Code/CachedData"
+report_dir "VS Code Cache" "~/Library/Application Support/Code/Cache"
+for jb in ~/Library/Caches/JetBrains/*; do
+	[[ -d "$jb" ]] && report_dir "JetBrains cache ($(basename "$jb"))" "$jb"
+done
+
+section "Other language/package caches"
+report_dir "pip cache" "~/Library/Caches/pip"
+report_dir "Go module cache" "~/go/pkg/mod"
+report_dir "Go build cache" "~/Library/Caches/go-build"
+report_dir "Cargo registry" "~/.cargo/registry"
+report_dir "RubyGems cache" "~/.gem"
+report_dir "CocoaPods cache" "~/Library/Caches/CocoaPods"
+report_dir "Gradle caches" "~/.gradle/caches"
+report_dir "Maven repository" "~/.m2/repository"
+report_dir "Composer cache" "~/.composer/cache"
+
+section "System / general"
+report_dir "Trash" "~/.Trash"
+report_dir "~/Library/Caches (all apps)" "~/Library/Caches"
+report_dir "iOS device backups" "~/Library/Application Support/MobileSync/Backup"
+if have tmutil; then
+	snaps=$(tmutil listlocalsnapshots / 2>/dev/null | grep -c 'com.apple.TimeMachine' || true)
+	[[ $snaps -gt 0 ]] && echo "  Time Machine local snapshots on /: $snaps (thin with: tmutil thinlocalsnapshots / 999999999999 4)"
+fi
+
+if [[ $QUICK -eq 0 ]]; then
+	section "node_modules under $SCAN_ROOT"
+	echo "  Scanning (excludes ~/Library, ~/.Trash, ~/Pictures, ~/Music, ~/Movies)..."
+	tmpfile=$(mktemp)
+	find "$SCAN_ROOT" \
+		\( -path "$HOME/Library" -o -path "$HOME/.Trash" -o -path "$HOME/Pictures" \
+		-o -path "$HOME/Music" -o -path "$HOME/Movies" \) -prune -o \
+		-type d -name node_modules -print -prune 2>/dev/null >"$tmpfile"
+
+	count=$(wc -l <"$tmpfile" | tr -d ' ')
+	total_kb=0
+	list_file=$(mktemp)
+	while IFS= read -r nm; do
+		kb=$(dir_kb "$nm")
+		total_kb=$((total_kb + kb))
+		echo "$kb|$nm" >>"$list_file"
+	done <"$tmpfile"
+
+	echo "  Found $count node_modules directories, apparent size $(human_kb "$total_kb")"
+	if have pnpm && [[ $total_kb -gt 0 ]]; then
+		echo "  Note: if these are pnpm-managed (e.g. git worktrees sharing a repo), this total is inflated."
+		echo "  On APFS, pnpm's default import method clones files (copy-on-write) from its content-addressable"
+		echo "  store instead of copying them, so 'du' counts each clone at full size even though the underlying"
+		echo "  disk blocks are shared until a file is modified. Real incremental cost per project is usually much"
+		echo "  smaller than shown here - the pnpm store size (above) is a better proxy for actual shared content."
+	fi
+	if [[ $count -gt 0 ]]; then
+		echo "  Top $TOP_N largest (apparent size, see note above):"
+		sort -t'|' -k1,1 -rn "$list_file" | head -n "$TOP_N" | while IFS='|' read -r kb path; do
+			printf '    %10s   %s\n' "$(human_kb "$kb")" "$path"
+		done
+	fi
+	[[ $total_kb -gt 0 ]] && SUMMARY+=("$total_kb|node_modules (apparent size, $count dirs - may overstate; see note)")
+	rm -f "$tmpfile" "$list_file"
+else
+	echo
+	echo "(--quick: skipping node_modules filesystem scan)"
+fi
+
+section "Summary - biggest reclaimable space by category"
+if [[ ${#SUMMARY[@]} -eq 0 ]]; then
+	echo "  Nothing measurable found."
+else
+	printf '%s\n' "${SUMMARY[@]}" | sort -t'|' -k1,1 -rn | while IFS='|' read -r kb label; do
+		printf '  %10s   %s\n' "$(human_kb "$kb")" "$label"
+	done
+fi
+echo
