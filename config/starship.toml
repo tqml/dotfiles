@@ -29,3 +29,15 @@ command = "git config user.email"
 when = "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config user.email >/dev/null"
 format = "[as $output]($style) "
 style = "dimmed yellow"
+
+# BEGIN ENVOKE MANAGED MODULE
+[custom.envoke]
+description = 'Active envoke profile'
+command = 'printf "%s" "$ENVOKE_ACTIVE_PROFILE"'
+when = 'test -n "$ENVOKE_ACTIVE_PROFILE"'
+shell = ['sh']
+format = 'with [$symbol$output]($style) '
+symbol = '🔑 '
+style = 'bold cyan'
+unsafe_no_escape = false
+# END ENVOKE MANAGED MODULE

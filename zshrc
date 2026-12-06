@@ -10,14 +10,11 @@ setopt EXTENDED_HISTORY  # record command start time
 setopt appendhistory
 export HISTORY_IGNORE="(l|l *|ls|ls *|cd|cd ..*|cd -|z *|pwd|exit)"
 
-
 export EDITOR=code
-
 
 # %%---------------------------------------------- 
 # GIT
 # -------------------------------------------------- 
-
 
 function git_worktree() {
     # Usage: git_worktree <branch_name>
@@ -47,16 +44,10 @@ function git_worktree() {
     fi
 }
 
-
-
 # %%---------------------------------------------- 
 # GITHUB
 # -------------------------------------------------- 
 export GITHUB_USER="tqml"
-
-
-
-
 
 # --------------------------------------------------------
 # -- HOMEBREW
@@ -71,7 +62,6 @@ for _brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.lin
 done
 unset _brew_bin
 
-
 ZSH_DOTENV_PROMPT=false
 command -v starship &> /dev/null && eval "$(starship init zsh)"
 command -v direnv &> /dev/null && eval "$(direnv hook zsh)"
@@ -84,12 +74,9 @@ command -v mcfly &> /dev/null && eval "$(mcfly init zsh)"
 ZSH_SYNTAX_HIGHLIGHTING_PLUGIN_PATH="${HOMEBREW_PREFIX:-/opt/homebrew}/opt/zsh-fast-syntax-highlighting/share/zsh-fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh"
 test -e $ZSH_SYNTAX_HIGHLIGHTING_PLUGIN_PATH && source $ZSH_SYNTAX_HIGHLIGHTING_PLUGIN_PATH
 
-
-
 # set an easier to get alias for zoxide on german keyboards
 alias c=z
 alias c="z"
-
 
 # Check if EZA is installed (skipped in agent shells, they expect GNU ls flags/output)
 if [[ -n $CLAUDECODE ]]; then
@@ -101,7 +88,7 @@ elif command -v eza &> /dev/null; then
     alias lt="eza --tree --level=2 --long --icons --git"
     alias ltree="eza --tree --level=2  --icons --git"
 else
-    echo "EZA is not installed. Please install it using 'cargo install eza'"
+    echo "EZA is not installed. Please install it using 'brew install eza'"
 fi
 alias la="tree -L 2"
 
@@ -142,8 +129,6 @@ function q() {
     fi
 }
 
-
-
 # Run a command with the given envvile
 # Example: runenv .env.custom your_command arg1 arg2 
 runenv() {
@@ -151,7 +136,6 @@ runenv() {
   shift
   env $(awk '!/^(#|$)/' "$env_file" | xargs) "$@"
 }
-
 
 # ------------------
 # -- Homebrew
@@ -168,7 +152,6 @@ export HOMEBREW_CLEANUP_MAX_AGE_DAYS=7
 export GPG_TTY=$(tty)
 # FIXME: hangs shell startup (stale gnupg lock files) — disabled for now
 # gpgconf --launch gpg-agent
-
 
 # ------------------
 # -- Julia
@@ -198,7 +181,6 @@ test -d "$HOME/go/bin" && export PATH="$PATH:$HOME/go/bin"
 # ------------------
 # Add cargo/bin to path
 test -d "$HOME/.cargo/bin" && export PATH="$PATH:$HOME/.cargo/bin"
-
 
 function wetta() {
     echo "-- Fetching: wttr.in/$1"
@@ -240,7 +222,6 @@ if [ -e '/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh' ]; then
 fi
 # End Nix
 
-
 # ------------------
 # -- LANGUAGE
 # ------------------
@@ -273,11 +254,6 @@ if [[ $(uname) = "Darwin" ]]; then
     # OS X Aliases
     alias openInCode="open -b com.microsoft.VSCode"
 fi
-
-
-# Generated for envman. Do not edit.
-[ -s "$HOME/.config/envman/load.sh" ] && source "$HOME/.config/envman/load.sh"
-
 
 #------------------------------------------------------------
 # %%    PNPM
@@ -341,13 +317,6 @@ export PATH="$HOME/.grok/bin:$PATH"
 fpath=(~/.grok/completions/zsh $fpath)
 autoload -Uz compinit && compinit -C
 # <<< grok installer <<<
-
-# Added by the Hunk installer (https://hunk.dev)
-export PATH='/home/claudius/.hunk/bin':"$PATH"
-
-# added by hubspot installer
-export PATH="/Users/benjaminkulnik/.hubspot/bin:$PATH"
-
 
 # Envoke shell integration
 [ -r "$HOME/.config/envoke/envoke.sh" ] && source "$HOME/.config/envoke/envoke.sh"

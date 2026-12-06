@@ -44,7 +44,6 @@ dotfiles=(
     "gitignore:.gitignore"
     "tmux.conf:.tmux.conf"
     "tofurc:.tofurc"
-    "iterm-config:.iterm-config"
     "config/ghostty/config:.config/ghostty/config"
     "config/starship.toml:.config/starship.toml"
     "config/herdr/config.toml:.config/herdr/config.toml"

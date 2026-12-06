@@ -8,6 +8,7 @@ cdktf
 cmatrix
 curl
 diceware
+direnv
 dog
 eza
 ffmpeg
@@ -22,8 +23,11 @@ jq
 juliaup
 kubernetes-cli
 kubescape
+mas
 maven
+mcfly
 minikube
+mitmproxy
 mosh
 nmap
 node
