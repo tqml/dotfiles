@@ -11,6 +11,7 @@ setopt appendhistory
 export HISTORY_IGNORE="(l|l *|ls|ls *|cd|cd ..*|cd -|z *|pwd|exit)"
 
 
+export EDITOR=code
 
 
 # %%---------------------------------------------- 
@@ -25,6 +26,7 @@ function git_worktree() {
     # 2. creates a worktree for the branch at directory <REPO_ROOT>/../<REPO_NAME>-worktrees/<branch_name_normalized>
     # 3. checks out the branch in the worktree
     # 4. cd's into the worktree directory
+    # 5. runs `pnpm install` if a pnpm-lock.yaml is present
 
     local branch_name="$1"
     local repo_root=$(git rev-parse --show-toplevel)
@@ -36,6 +38,13 @@ function git_worktree() {
     mkdir -p "$worktree_base_dir"
     git worktree add "$worktree_dir" "$branch_name"
     cd "$worktree_dir" || return 1
+
+    if [[ -f "pnpm-lock.yaml" ]] && command -v pnpm >/dev/null 2>&1; then
+        # --frozen-lockfile: install exactly what's locked from the local store,
+        # skip dependency re-resolution (avoids rewriting the lockfile and
+        # triggering avoidable downloads for a fresh worktree checkout)
+        pnpm install --frozen-lockfile
+    fi
 }
 
 
@@ -102,8 +111,11 @@ if ! command -v bat &> /dev/null; then
 else
     alias cat="bat"
     alias less="bat"
-    alias more="bat"
+    alias more="bat --style=plain --paging=always"
 fi
+
+# cd to the git repo root
+alias cdr='cd "$(git rev-parse --show-toplevel)"'
 
 alias weather="curl wttr.in/vie"
 alias wsearch="web_search duckduckgo"
@@ -132,6 +144,15 @@ function q() {
 
 
 
+# Run a command with the given envvile
+# Example: runenv .env.custom your_command arg1 arg2 
+runenv() {
+  local env_file="$1"
+  shift
+  env $(awk '!/^(#|$)/' "$env_file" | xargs) "$@"
+}
+
+
 # ------------------
 # -- Homebrew
 # ------------------
@@ -145,7 +166,8 @@ export HOMEBREW_CLEANUP_MAX_AGE_DAYS=7
 # https://cloudlumberjack.com/posts/github-signed-commits-macos/
 # brew install gnupg pinentry-mac
 export GPG_TTY=$(tty)
-gpgconf --launch gpg-agent
+# FIXME: hangs shell startup (stale gnupg lock files) — disabled for now
+# gpgconf --launch gpg-agent
 
 
 # ------------------
@@ -330,5 +352,25 @@ autoload -Uz compinit && compinit -C
 # Added by the Hunk installer (https://hunk.dev)
 export PATH='/home/claudius/.hunk/bin':"$PATH"
 
+# added by hubspot installer
+export PATH="/Users/benjaminkulnik/.hubspot/bin:$PATH"
+
+
 # Envoke shell integration
 [ -r "$HOME/.config/envoke/envoke.sh" ] && source "$HOME/.config/envoke/envoke.sh"
+# pnpm
+export PNPM_HOME='/Users/benjaminkulnik/Library/pnpm'
+case ":$PATH:" in
+  ":$PNPM_HOME/bin:"*) ;;
+  *) export PATH="$PNPM_HOME/bin:$PATH" ;;
+esac
+# pnpm end
+
+# Added by LM Studio CLI (lms)
+export PATH="$PATH:/Users/benjaminkulnik/.lmstudio/bin"
+# End of LM Studio CLI section
+
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/benjaminkulnik/.local/bin:$PATH"
